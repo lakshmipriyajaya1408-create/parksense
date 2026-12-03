@@ -4,7 +4,9 @@ import hmac
 import io
 import logging
 import os
+import secrets
 from datetime import datetime, timedelta, timezone
+from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import HTMLResponse, Response
@@ -14,7 +16,7 @@ import razorpay
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from ..database import get_db
-from .. import models, schemas, auth, ws, pricing, whatsapp
+from .. import models, schemas, auth, ws, pricing
 
 router = APIRouter(prefix="/bookings", tags=["bookings"])
 logger = logging.getLogger(__name__)
@@ -49,17 +51,22 @@ def _populate_booking_out(b: models.Booking, db: Session) -> schemas.BookingOut:
     return out
 
 
-def _save_whatsapp_preferences(user, phone: str | None, consent: bool) -> None:
-    if consent and (phone is None or not phone.strip()):
-        raise HTTPException(422, "Enter your WhatsApp number when opting in.")
-    if phone is not None and phone.strip():
-        try:
-            user.whatsapp_phone = f"+{whatsapp.normalize_phone(phone)}"
-        except ValueError as exc:
-            raise HTTPException(422, str(exc)) from exc
-    user.whatsapp_consent = consent
-    if user.whatsapp_consent and not user.whatsapp_phone:
-        raise HTTPException(422, "Enter a WhatsApp number before opting in.")
+def _create_pass_link(db: Session, booking: models.Booking) -> str:
+    base_url = os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/")
+    if base_url:
+        parsed = urlparse(base_url)
+        if parsed.scheme not in ("http", "https") or not parsed.netloc:
+            raise ValueError("PUBLIC_BASE_URL must be an HTTP or HTTPS origin.")
+
+    raw_token = secrets.token_urlsafe(32)
+    expires_at = booking.end_time.replace(tzinfo=timezone.utc) + timedelta(days=1)
+    db.add(models.ParkingPassToken(
+        booking_id=booking.id,
+        token_hash=hashlib.sha256(raw_token.encode("utf-8")).hexdigest(),
+        expires_at=expires_at,
+    ))
+    db.commit()
+    return f"{base_url}/bookings/pass/{raw_token}" if base_url else f"/bookings/pass/{raw_token}"
 
 
 def _find_pass_token(db: Session, token: str):
@@ -91,10 +98,8 @@ def parking_pass_qr(token: str, db: Session = Depends(get_db)):
     pass_token = _find_pass_token(db, token)
     if not pass_token:
         raise HTTPException(404, "Parking pass link is invalid or expired")
-    base_url = os.getenv("WHATSAPP_PUBLIC_BASE_URL", "").strip().rstrip("/")
-    if not base_url:
-        raise HTTPException(503, "Parking pass URL is not configured")
-    pass_url = f"{base_url}/bookings/pass/{token}"
+    base_url = os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/")
+    pass_url = f"{base_url}/bookings/pass/{token}" if base_url else f"/bookings/pass/{token}"
     return Response(
         content=_qr_svg(pass_url),
         media_type="image/svg+xml",
@@ -112,14 +117,16 @@ def parking_pass(token: str, db: Session = Depends(get_db)):
     lot = db.get(models.ParkingLot, slot.lot_id) if slot else None
     if not booking or not slot or not lot:
         raise HTTPException(404, "Parking pass details not found")
-    base_url = html.escape(os.getenv("WHATSAPP_PUBLIC_BASE_URL", "").strip().rstrip("/"))
+    base_url = html.escape(os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/"))
+    start_time = booking.start_time.astimezone(timezone.utc).astimezone()
+    end_time = booking.end_time.astimezone(timezone.utc).astimezone()
     values = {
         "id": html.escape(str(booking.id)),
         "lot": html.escape(lot.name),
         "location": html.escape(lot.location or lot.name),
         "slot": html.escape(slot.slot_number),
-        "start": html.escape(whatsapp.format_booking_time(booking.start_time)),
-        "end": html.escape(whatsapp.format_booking_time(booking.end_time)),
+        "start": html.escape(start_time.strftime("%d %b %Y, %I:%M %p")),
+        "end": html.escape(end_time.strftime("%d %b %Y, %I:%M %p")),
         "amount": html.escape(f"INR {booking.price:.2f}"),
         "status": html.escape(booking.payment_status.capitalize()),
         "token": html.escape(token),
@@ -150,7 +157,6 @@ def parking_pass(token: str, db: Session = Depends(get_db)):
 @router.post("", response_model=schemas.BookingOut, status_code=201)
 async def create_booking(body: schemas.BookingCreate, db: Session = Depends(get_db),
                          user: models.User = Depends(auth.current_user_optional)):
-    _save_whatsapp_preferences(user, body.whatsapp_phone, body.whatsapp_consent)
     start, end = to_utc(body.start_time), to_utc(body.end_time)
     if end <= start:
         raise HTTPException(400, "end_time must be after start_time")
@@ -197,7 +203,6 @@ async def create_payment_order(
     db: Session = Depends(get_db),
     user: models.User = Depends(auth.current_user_optional),
 ):
-    _save_whatsapp_preferences(user, body.whatsapp_phone, body.whatsapp_consent)
     start, end = to_utc(body.start_time), to_utc(body.end_time)
     if end <= start:
         raise HTTPException(400, "end_time must be after start_time")
@@ -297,51 +302,16 @@ async def verify_payment(
 
     pass_url = None
     try:
-        pass_url = whatsapp.create_pass_link(db, booking)
+        pass_url = _create_pass_link(db, booking)
     except ValueError:
-        logger.info("Parking pass link unavailable; configure WHATSAPP_PUBLIC_BASE_URL")
+        logger.info("Parking pass link unavailable; configure PUBLIC_BASE_URL")
     except SQLAlchemyError:
         db.rollback()
         logger.exception("Could not create a parking pass for paid booking %s", booking.id)
 
-    whatsapp_status = "not_opted_in"
-    if user.whatsapp_consent:
-        try:
-            whatsapp_status = await whatsapp.send_booking_event(
-                db, booking, "booking_confirmed", pass_url=pass_url
-            )
-        except SQLAlchemyError:
-            db.rollback()
-            whatsapp_status = "failed"
-            logger.exception("Could not record WhatsApp confirmation for booking %s", booking.id)
-
     result = schemas.PaymentVerifyOut.model_validate(_populate_booking_out(booking, db))
-    result.whatsapp_status = whatsapp_status
     result.parking_pass_url = pass_url
     return result
-
-
-@router.get("/{booking_id}/whatsapp-status", response_model=schemas.WhatsAppStatusOut)
-def whatsapp_status(
-    booking_id: int,
-    db: Session = Depends(get_db),
-    user: models.User = Depends(auth.current_user),
-):
-    booking = db.get(models.Booking, booking_id)
-    if not booking or booking.user_id != user.id:
-        raise HTTPException(404, "Booking not found")
-    latest = (
-        db.query(models.WhatsAppNotification)
-        .filter_by(booking_id=booking_id)
-        .order_by(models.WhatsAppNotification.updated_at.desc())
-        .first()
-    )
-    return schemas.WhatsAppStatusOut(
-        opted_in=bool(user.whatsapp_consent and user.whatsapp_phone),
-        status=latest.status if latest else ("not_sent" if user.whatsapp_consent else "not_opted_in"),
-        event_type=latest.event_type if latest else None,
-        updated_at=latest.updated_at if latest else None,
-    )
 
 
 @router.get("/me", response_model=list[schemas.BookingOut])
@@ -397,9 +367,4 @@ async def cancel_booking(booking_id: int, db: Session = Depends(get_db),
     slot = db.get(models.Slot, b.slot_id)
     if slot:
         await ws.push_lot(db, slot.lot_id)
-    try:
-        await whatsapp.send_booking_event(db, b, "booking_cancelled")
-    except SQLAlchemyError:
-        db.rollback()
-        logger.exception("Could not record WhatsApp cancellation for booking %s", b.id)
     return _populate_booking_out(b, db)

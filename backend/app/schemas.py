@@ -19,15 +19,9 @@ class UserOut(BaseModel):
     name: str
     email: str
     role: str
-    whatsapp_phone: Optional[str] = None
-    whatsapp_consent: bool = False
-
-
 class UserUpdate(BaseModel):
     name: str
     email: str
-    whatsapp_phone: Optional[str] = None
-    whatsapp_consent: Optional[bool] = None
 
 
 class Token(BaseModel):
@@ -74,16 +68,12 @@ class BookingCreate(BaseModel):
     slot_id: int
     start_time: datetime
     end_time: datetime
-    whatsapp_phone: Optional[str] = None
-    whatsapp_consent: bool = False
 
 
 class PaymentOrderCreate(BaseModel):
     slot_id: int
     start_time: datetime
     end_time: datetime
-    whatsapp_phone: Optional[str] = None
-    whatsapp_consent: bool = False
 
 
 class PaymentVerify(BaseModel):
@@ -116,15 +106,7 @@ class BookingOut(BaseModel):
 
 
 class PaymentVerifyOut(BookingOut):
-    whatsapp_status: str = "not_opted_in"
     parking_pass_url: Optional[str] = None
-
-
-class WhatsAppStatusOut(BaseModel):
-    opted_in: bool
-    status: str
-    event_type: Optional[str] = None
-    updated_at: Optional[datetime] = None
 
 
 class DetectionOut(BaseModel):

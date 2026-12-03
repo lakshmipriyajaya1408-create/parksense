@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { 
   CheckCircle2, 
@@ -15,7 +15,13 @@ import {
   XCircle
 } from 'lucide-react';
 import { useParkAI } from './ParkAIContext';
-import { bookingApi } from '../../api/bookingApi';
+import { baseURL as apiBaseURL } from '../../api/client';
+
+const absolutePassURL = (passURL) => {
+  if (!passURL) return null;
+  if (/^https?:\/\//i.test(passURL)) return passURL;
+  return `${apiBaseURL.replace(/\/$/, '')}${passURL.startsWith('/') ? passURL : `/${passURL}`}`;
+};
 
 export function ParkAIConfirmation() {
   const navigate = useNavigate();
@@ -23,7 +29,6 @@ export function ParkAIConfirmation() {
   const [showCancelPrompt, setShowCancelPrompt] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
   const [cancelError, setCancelError] = useState('');
-  const [whatsappStatus, setWhatsappStatus] = useState(activeBooking?.whatsappStatus || 'not_sent');
 
   const booking = activeBooking || {
     id: 'PK-20481',
@@ -40,28 +45,7 @@ export function ParkAIConfirmation() {
   };
   const canCancelReservation = activeBooking
     && (activeBooking.status === 'Confirmed' || activeBooking.status === 'active');
-
-  useEffect(() => {
-    if (!activeBooking?.backendId || !localStorage.getItem('parksense_token')) return undefined;
-    let active = true;
-    let attempts = 0;
-    const refreshStatus = async () => {
-      try {
-        const status = await bookingApi.getWhatsAppStatus(activeBooking.backendId);
-        if (active) setWhatsappStatus(status.status);
-      } catch (error) {
-        console.error('Unable to load WhatsApp notification status:', error);
-      }
-      attempts += 1;
-      if (attempts >= 12) window.clearInterval(timer);
-    };
-    const timer = window.setInterval(refreshStatus, 5000);
-    refreshStatus();
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-    };
-  }, [activeBooking?.backendId]);
+  const parkingPassURL = absolutePassURL(booking.parkingPassUrl);
 
   const handleStartNavigation = () => {
     navigate('/navigation');
@@ -172,9 +156,9 @@ export function ParkAIConfirmation() {
             </span>
 
             <div className="p-4 bg-slate-50 rounded-3xl border border-slate-200 shadow-inner flex flex-col items-center">
-              {booking.parkingPassUrl ? (
+              {parkingPassURL ? (
                 <img
-                  src={`${booking.parkingPassUrl}/qr`}
+                  src={`${parkingPassURL}/qr`}
                   alt="Secure digital parking pass QR code"
                   width="160"
                   height="160"
@@ -182,16 +166,16 @@ export function ParkAIConfirmation() {
                 />
               ) : (
                 <p className="max-w-48 py-12 text-center text-xs text-slate-500">
-                  A secure QR pass is available after online payment and HTTPS server setup.
+                  A secure QR pass is available after online payment.
                 </p>
               )}
               <p className="text-[10px] text-slate-400 mt-2 font-medium">
                 Secure digital parking pass
               </p>
             </div>
-            {booking.parkingPassUrl && (
+            {parkingPassURL && (
               <a
-                href={booking.parkingPassUrl}
+                href={parkingPassURL}
                 target="_blank"
                 rel="noreferrer"
                 className="text-xs font-bold text-blue-600 underline"
@@ -201,20 +185,6 @@ export function ParkAIConfirmation() {
             )}
           </div>
 
-          <div className="rounded-2xl border border-emerald-100 bg-emerald-50 p-4 text-xs text-emerald-900">
-            <p className="font-bold">WhatsApp notification</p>
-            <p className="mt-1">
-              {whatsappStatus === 'delivered' && 'Delivered to your WhatsApp.'}
-              {whatsappStatus === 'read' && 'Read on WhatsApp.'}
-              {whatsappStatus === 'sent' && 'Accepted by WhatsApp; delivery status is pending.'}
-              {whatsappStatus === 'pending' && 'Sending your booking confirmation.'}
-              {whatsappStatus === 'failed' && 'Could not send. Check your number and WhatsApp setup.'}
-              {whatsappStatus === 'not_configured' && 'WhatsApp is not configured on the server yet.'}
-              {whatsappStatus === 'invalid_phone' && 'The saved WhatsApp number is invalid.'}
-              {whatsappStatus === 'not_opted_in' && 'You did not opt in to WhatsApp notifications.'}
-              {whatsappStatus === 'not_sent' && 'No WhatsApp notification has been sent for this booking.'}
-            </p>
-          </div>
 
           {/* Pedestrian guidance reminder */}
           <div className="p-3.5 rounded-2xl bg-blue-50 text-blue-900 text-xs flex items-center gap-2.5">

@@ -429,15 +429,12 @@ export function ParkAIProvider({ children }) {
         slot_id: Number(slotId),
         start_time: start.toISOString(),
         end_time: end.toISOString(),
-        whatsapp_phone: newBooking.whatsapp_phone || null,
-        whatsapp_consent: Boolean(newBooking.whatsapp_consent),
       });
     }
 
     const created = {
       id: `PK-${backendBooking.id}`,
       backendId: backendBooking.id,
-      whatsappStatus: backendBooking.whatsapp_status || 'not_sent',
       parkingPassUrl: backendBooking.parking_pass_url || null,
       lotId: selectedLot.id,
       lotName: selectedLot.name,

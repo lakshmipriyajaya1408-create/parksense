@@ -2,10 +2,9 @@ import sys
 import logging
 from pathlib import Path
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
-from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from ..database import get_db
-from .. import models, schemas, auth, rules, ws, whatsapp
+from .. import models, schemas, auth, rules, ws
 
 router = APIRouter(tags=["detection"])
 logger = logging.getLogger(__name__)
@@ -95,25 +94,6 @@ async def detect(lot_id: int = Form(...), file: UploadFile = File(...),
     results = _run_detector(await file.read(), payload)
     out = apply_detection(db, slots, results)
     events = rules.process_lot(db, lot_id)  # auto-reassign, overstay, completion
-    for event in events:
-        if not event.startswith("reassigned:"):
-            continue
-        _, booking_id, move = event.split(":")
-        previous_slot_id, _ = move.split("->")
-        booking = db.get(models.Booking, int(booking_id))
-        previous_slot = db.get(models.Slot, int(previous_slot_id))
-        if not booking:
-            continue
-        try:
-            await whatsapp.send_booking_event(
-                db,
-                booking,
-                "slot_reassigned",
-                previous_slot=previous_slot.slot_number if previous_slot else None,
-            )
-        except SQLAlchemyError:
-            db.rollback()
-            logger.exception("Could not record WhatsApp reassignment for booking %s", booking.id)
     await ws.push_lot(db, lot_id, events)
     return out
 

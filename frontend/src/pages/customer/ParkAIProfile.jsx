@@ -32,7 +32,6 @@ const DEFAULT_PAYMENT_METHODS = [
 
 const DEFAULT_PREFERENCES = {
   autoRouting: true,
-  messagePasses: true,
 };
 
 function readStoredValue(key, fallback) {
@@ -552,18 +551,6 @@ export function ParkAIProfile() {
               />
             </label>
 
-            <label className="flex items-center justify-between p-3.5 rounded-2xl bg-slate-50 border border-slate-100 cursor-pointer">
-              <div>
-                <p className="font-bold text-slate-900 text-xs">WhatsApp & SMS Passes</p>
-                <p className="text-[11px] text-slate-400">Receive QR parking pass directly on WhatsApp</p>
-              </div>
-              <input
-                type="checkbox"
-                checked={preferences.messagePasses}
-                onChange={(event) => setPreferences((current) => ({ ...current, messagePasses: event.target.checked }))}
-                className="w-4 h-4 rounded text-blue-600"
-              />
-            </label>
           </div>
         </div>
       </div>

@@ -27,10 +27,6 @@ def get_db():
 def ensure_columns():
     """Tiny migration: add columns introduced after a database file was first created."""
     wanted = {
-        "users": {
-            "whatsapp_phone": "VARCHAR(20)",
-            "whatsapp_consent": "BOOLEAN NOT NULL DEFAULT 0",
-        },
         "bookings": {
             "arrived_at": "DATETIME",
             "reassigned_from": "INTEGER",
@@ -49,3 +45,15 @@ def ensure_columns():
             for name, sql_type in cols.items():
                 if name not in have:
                     conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {sql_type}"))
+
+        table_names = set(insp.get_table_names())
+        if "whatsapp_notifications" in table_names:
+            conn.execute(text("DROP TABLE whatsapp_notifications"))
+
+        if "users" in table_names:
+            user_columns = {c["name"] for c in insp.get_columns("users")}
+            dialect = engine.dialect.name
+            for name in ("whatsapp_phone", "whatsapp_consent"):
+                if name in user_columns:
+                    if dialect in ("sqlite", "mysql"):
+                        conn.execute(text(f"ALTER TABLE users DROP COLUMN {name}"))

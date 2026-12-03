@@ -21,14 +21,6 @@ export const adminApi = {
     return res.data;
   },
 
-  async getWhatsAppNotifications(lotId = null) {
-    const params = lotId ? { lot_id: lotId } : {};
-    const res = await client.get('/admin/whatsapp-notifications', {
-      params: { ...params, limit: 50 },
-    });
-    return res.data;
-  },
-
   async simulateHistory({ lot_id, days = 28, seed = 42, replace = true }) {
     const res = await client.post('/admin/simulate-history', {
       lot_id,

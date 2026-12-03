@@ -7,7 +7,7 @@ engine = create_engine(os.environ["DATABASE_URL"])
 
 with engine.connect() as conn:
     rows = conn.execute(
-        text("SELECT id, whatsapp_phone, whatsapp_consent FROM users ORDER BY id DESC LIMIT 5")
+        text("SELECT id, name, email, role FROM users ORDER BY id DESC LIMIT 5")
     ).fetchall()
     print("Recent users (id, phone, consent):")
     for row in rows:

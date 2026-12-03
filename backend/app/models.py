@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 from typing import Optional
-from sqlalchemy import String, Integer, Float, Boolean, DateTime, ForeignKey, JSON, UniqueConstraint
+from sqlalchemy import String, Integer, Float, Boolean, DateTime, ForeignKey, JSON
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from .database import Base
 
@@ -16,10 +16,6 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     role: Mapped[str] = mapped_column(String(20), default="user")  # user | admin
-    whatsapp_phone: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
-    whatsapp_consent: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
-
-
 class ParkingLot(Base):
     __tablename__ = "parking_lots"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -74,24 +70,6 @@ class Notification(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     message: Mapped[str] = mapped_column(String(500))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
-
-
-class WhatsAppNotification(Base):
-    __tablename__ = "whatsapp_notifications"
-    __table_args__ = (
-        UniqueConstraint("booking_id", "event_type", name="uq_whatsapp_booking_event"),
-    )
-    id: Mapped[int] = mapped_column(primary_key=True)
-    booking_id: Mapped[int] = mapped_column(ForeignKey("bookings.id"), index=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
-    event_type: Mapped[str] = mapped_column(String(40))
-    recipient_phone: Mapped[str] = mapped_column(String(20))
-    template_name: Mapped[str] = mapped_column(String(100))
-    status: Mapped[str] = mapped_column(String(20), default="pending")
-    provider_message_id: Mapped[Optional[str]] = mapped_column(String(200), nullable=True, index=True)
-    error_message: Mapped[Optional[str]] = mapped_column(String(1000), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
 
 
 class ParkingPassToken(Base):

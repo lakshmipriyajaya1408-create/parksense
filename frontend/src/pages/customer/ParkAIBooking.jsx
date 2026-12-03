@@ -35,9 +35,6 @@ export function ParkAIBooking() {
   const [paymentMethod, setPaymentMethod] = useState('upi'); // 'upi' | 'card' | 'counter'
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState(null);
-  const [whatsappPhone, setWhatsappPhone] = useState('');
-  const [whatsappConsent, setWhatsappConsent] = useState(false);
-
   const slotNumber = typeof selectedSlot === 'string' ? selectedSlot : selectedSlot?.slot_number || 'P2';
   const parkingRate = selectedLot.hourlyRate || 30;
   const parkingTotal = parkingRate * durationHours;
@@ -74,13 +71,8 @@ export function ParkAIBooking() {
         timeWindow: `${arrivalTime} – 5:00 PM`,
         amount: grandTotal,
       };
-      const whatsappPreferences = {
-        whatsapp_phone: whatsappPhone.trim() || null,
-        whatsapp_consent: whatsappConsent,
-      };
-
       if (paymentMethod === 'counter') {
-        await createBooking({ ...reservation, ...whatsappPreferences });
+        await createBooking({ ...reservation });
         navigate('/confirmation');
         return;
       }
@@ -96,7 +88,6 @@ export function ParkAIBooking() {
         slot_id: Number(targetSlot?.id || selectedSlot?.id),
         start_time: start.toISOString(),
         end_time: end.toISOString(),
-        ...whatsappPreferences,
       });
       const booking = paymentOrder.booking;
 
@@ -124,7 +115,6 @@ export function ParkAIBooking() {
               ...reservation,
               amount: verifiedBooking.price,
               backendBooking: verifiedBooking,
-              ...whatsappPreferences,
             });
             navigate('/confirmation');
           } catch (paymentError) {
@@ -290,34 +280,6 @@ export function ParkAIBooking() {
             </div>
           </div>
 
-          <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-4">
-            <div>
-              <label htmlFor="whatsapp-phone" className="block text-xs font-bold text-slate-700">
-                WhatsApp mobile number <span className="font-medium text-slate-400">(optional)</span>
-              </label>
-              <input
-                id="whatsapp-phone"
-                type="tel"
-                autoComplete="tel"
-                value={whatsappPhone}
-                onChange={(event) => setWhatsappPhone(event.target.value)}
-                placeholder="+91 98765 43210"
-                className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
-              />
-            </div>
-            <label className="flex items-start gap-2 text-xs leading-relaxed text-slate-600">
-              <input
-                type="checkbox"
-                checked={whatsappConsent}
-                onChange={(event) => setWhatsappConsent(event.target.checked)}
-                className="mt-0.5 accent-blue-600"
-              />
-              <span>
-                I agree to receive booking, parking update, expiry, and cancellation notifications on WhatsApp.
-                This is optional; standard message/data charges may apply.
-              </span>
-            </label>
-          </div>
 
           {/* Payment Method Quick Options */}
           <div className="space-y-2">

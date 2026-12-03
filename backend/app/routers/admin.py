@@ -1,6 +1,6 @@
 from collections import defaultdict
 from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from ..database import get_db
@@ -139,39 +139,6 @@ def all_bookings(lot_id: int = None, db: Session = Depends(get_db), _admin=Depen
             "reassigned_from": b.reassigned_from,
         }
         for b, name, email, slot_number, lot_name in rows
-    ]
-
-
-@router.get("/whatsapp-notifications")
-def whatsapp_notifications(
-    lot_id: int | None = None,
-    limit: int = Query(default=50, ge=1, le=200),
-    db: Session = Depends(get_db),
-    _admin=Depends(auth.admin_only),
-):
-    q = (
-        db.query(models.WhatsAppNotification, models.Booking, models.User.name)
-        .join(models.Booking, models.WhatsAppNotification.booking_id == models.Booking.id)
-        .join(models.User, models.WhatsAppNotification.user_id == models.User.id)
-        .join(models.Slot, models.Booking.slot_id == models.Slot.id)
-    )
-    if lot_id is not None:
-        q = q.filter(models.Slot.lot_id == lot_id)
-    rows = q.order_by(models.WhatsAppNotification.created_at.desc()).limit(limit).all()
-    return [
-        {
-            "id": notification.id,
-            "booking_id": booking.id,
-            "customer": name,
-            "recipient_phone": f"***{notification.recipient_phone[-4:]}",
-            "event_type": notification.event_type,
-            "template_name": notification.template_name,
-            "status": notification.status,
-            "error_message": notification.error_message,
-            "created_at": rules.utc(notification.created_at).isoformat(),
-            "updated_at": rules.utc(notification.updated_at).isoformat(),
-        }
-        for notification, booking, name in rows
     ]
 
 

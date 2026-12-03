@@ -16,7 +16,6 @@ import {
   Users,
   RefreshCw,
   Edit3,
-  MessageCircle
 } from 'lucide-react';
 import { parkingApi } from '../../api/parkingApi';
 import { adminApi } from '../../api/adminApi';
@@ -34,7 +33,6 @@ export function AdminDashboard() {
   const [slotOverview, setSlotOverview] = useState(null);
   const [alerts, setAlerts] = useState(null);
   const [recentBookings, setRecentBookings] = useState([]);
-  const [whatsappHistory, setWhatsappHistory] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
   const [isEditLotOpen, setIsEditLotOpen] = useState(false);
@@ -65,10 +63,9 @@ export function AdminDashboard() {
     async function loadLotData() {
       try {
         if (selectedLotId === 'all') {
-          const [allAnalytics, allBookings, allWhatsAppHistory] = await Promise.all([
+          const [allAnalytics, allBookings] = await Promise.all([
             Promise.all(lots.map((l) => adminApi.getAnalytics(l.id).catch(() => null))),
             adminApi.getAllBookings().catch(() => []),
-            adminApi.getWhatsAppNotifications().catch(() => []),
           ]);
           const valid = (allAnalytics || []).filter(Boolean);
           const aggSlots = {
@@ -105,18 +102,15 @@ export function AdminDashboard() {
           });
           setAlerts(null);
           setRecentBookings((allBookings || []).slice(0, 5));
-          setWhatsappHistory(allWhatsAppHistory || []);
         } else {
-          const [anData, alData, bookData, historyData] = await Promise.all([
+          const [anData, alData, bookData] = await Promise.all([
             adminApi.getAnalytics(selectedLotId).catch(() => null),
             adminApi.getAlerts(selectedLotId).catch(() => null),
             adminApi.getAllBookings(selectedLotId).catch(() => []),
-            adminApi.getWhatsAppNotifications(selectedLotId).catch(() => []),
           ]);
           setAnalytics(anData);
           setAlerts(alData);
           setRecentBookings((bookData || []).slice(0, 5)); // show last 5
-          setWhatsappHistory(historyData || []);
         }
       } catch (err) {
         console.error('Error fetching admin lot data:', err);
@@ -338,46 +332,6 @@ export function AdminDashboard() {
           <span>Reassigned: <strong className="text-blue-600 font-bold">{analytics?.bookings?.reassigned ?? 0}</strong></span>
         </div>
       </div>
-
-      <section className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
-        <div className="flex items-center justify-between p-4 border-b border-slate-100">
-          <h2 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2">
-            <MessageCircle className="w-4 h-4 text-emerald-600" />
-            WhatsApp notification history
-          </h2>
-          <span className="text-[10px] text-slate-500">Latest 50</span>
-        </div>
-        {whatsappHistory.length === 0 ? (
-          <p className="p-5 text-xs text-slate-500">No WhatsApp notifications recorded for this selection.</p>
-        ) : (
-          <div className="divide-y divide-slate-100">
-            {whatsappHistory.map((item) => (
-              <div key={item.id} className="flex flex-col gap-2 px-4 py-3 text-xs sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <p className="font-bold text-slate-800">
-                    Booking #{item.booking_id} · {item.event_type.replaceAll('_', ' ')}
-                  </p>
-                  <p className="mt-1 text-slate-500">
-                    {item.customer} · {item.recipient_phone} · {formatDateTime(item.created_at)}
-                  </p>
-                  {item.error_message && (
-                    <p className="mt-1 break-all text-rose-700">{item.error_message}</p>
-                  )}
-                </div>
-                <span className={`w-fit rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ${
-                  ['sent', 'delivered', 'read'].includes(item.status)
-                    ? 'bg-emerald-50 text-emerald-700'
-                    : item.status === 'pending'
-                      ? 'bg-amber-50 text-amber-700'
-                      : 'bg-rose-50 text-rose-700'
-                }`}>
-                  {item.status}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
 
       {/* Admin Modules Quick Launch */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

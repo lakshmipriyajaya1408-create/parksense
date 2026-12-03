@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 from ..database import get_db
-from .. import models, schemas, auth, whatsapp
+from .. import models, schemas, auth
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -46,19 +46,6 @@ def update_me(body: schemas.UserUpdate, user: models.User = Depends(auth.current
     existing = db.query(models.User).filter(models.User.email == email, models.User.id != user.id).first()
     if existing:
         raise HTTPException(400, "Email already registered")
-
-    if body.whatsapp_phone is not None:
-        if body.whatsapp_phone.strip():
-            try:
-                user.whatsapp_phone = f"+{whatsapp.normalize_phone(body.whatsapp_phone)}"
-            except ValueError as exc:
-                raise HTTPException(422, str(exc)) from exc
-        else:
-            user.whatsapp_phone = None
-    if body.whatsapp_consent is not None:
-        user.whatsapp_consent = body.whatsapp_consent
-    if user.whatsapp_consent and not user.whatsapp_phone:
-        raise HTTPException(422, "Enter a WhatsApp number before opting in.")
 
     user.name = name
     user.email = email

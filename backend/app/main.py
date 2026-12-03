@@ -1,7 +1,5 @@
 from pathlib import Path
-import asyncio
 import logging
-from contextlib import asynccontextmanager
 
 from dotenv import load_dotenv
 
@@ -11,41 +9,17 @@ load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy.exc import SQLAlchemyError
-from .database import Base, SessionLocal, engine, ensure_columns
-from .routers import users, slots, bookings, detection, notifications, live, predict, admin, whatsapp
+from .database import Base, engine, ensure_columns
+from .routers import users, slots, bookings, detection, notifications, live, predict, admin
 from seed import ensure_seed_data
-from .whatsapp import send_expiry_reminders
 
 logger = logging.getLogger(__name__)
 
 
-async def _expiry_notification_worker():
-    while True:
-        try:
-            with SessionLocal() as db:
-                await send_expiry_reminders(db)
-        except SQLAlchemyError:
-            logger.exception("Could not process WhatsApp expiry reminders")
-        await asyncio.sleep(60)
-
-
-@asynccontextmanager
-async def lifespan(_app):
-    task = asyncio.create_task(_expiry_notification_worker())
-    try:
-        yield
-    finally:
-        task.cancel()
-        try:
-            await task
-        except asyncio.CancelledError:
-            pass
-
 Base.metadata.create_all(bind=engine)
 ensure_columns()
 
-app = FastAPI(title="ParkSense AI", lifespan=lifespan)
+app = FastAPI(title="ParkSense AI")
 ensure_seed_data()
 app.add_middleware(
     CORSMiddleware,
@@ -67,7 +41,6 @@ app.include_router(notifications.router)
 app.include_router(live.router)
 app.include_router(predict.router)
 app.include_router(admin.router)
-app.include_router(whatsapp.router)
 
 
 @app.get("/")

@@ -1,13 +1,11 @@
 import client from './client';
 
 export const bookingApi = {
-  async createBooking({ slot_id, start_time, end_time, whatsapp_phone, whatsapp_consent }) {
+  async createBooking({ slot_id, start_time, end_time }) {
     const res = await client.post('/bookings', {
       slot_id,
       start_time,
       end_time,
-      whatsapp_phone,
-      whatsapp_consent,
     });
     return res.data;
   },
@@ -27,13 +25,11 @@ export const bookingApi = {
     return res.data;
   },
 
-  async createPaymentOrder({ slot_id, start_time, end_time, whatsapp_phone, whatsapp_consent }) {
+  async createPaymentOrder({ slot_id, start_time, end_time }) {
     const res = await client.post('/bookings/payment/order', {
       slot_id,
       start_time,
       end_time,
-      whatsapp_phone,
-      whatsapp_consent,
     });
     return res.data;
   },
@@ -50,11 +46,6 @@ export const bookingApi = {
       razorpay_payment_id,
       razorpay_signature,
     });
-    return res.data;
-  },
-
-  async getWhatsAppStatus(bookingId) {
-    const res = await client.get(`/bookings/${bookingId}/whatsapp-status`);
     return res.data;
   },
 };
